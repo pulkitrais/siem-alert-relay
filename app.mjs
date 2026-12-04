@@ -9,21 +9,6 @@ export function validIP(s){
   if(!/^[a-f0-9:.]+$/i.test(s)||!s.includes(':'))return false;
   try {return new URL('http://['+s+']/').hostname.startsWith('[');}catch{return false;}
 }
-// Conservative filter for external reputation queries. Tines must also enforce it independently.
-export function eligibleForLookup(ip){
-  if(!validIP(ip))return false;
-  if(!ip.includes(':')){
-    const [a,b,c]=ip.split('.').map(Number);
-    return !(a===0||a===10||a===127||a>=224||(a===100&&b>=64&&b<=127)||
-      (a===169&&b===254)||(a===172&&b>=16&&b<=31)||
-      (a===192&&(b===168||(b===0&&(c===0||c===2))||(b===88&&c===99)))||
-      (a===198&&(b===18||b===19||(b===51&&c===100)))||(a===203&&b===0&&c===113));
-  }
-  const normal=new URL('http://['+ip+']/').hostname.slice(1,-1);
-  const [first,second]=normal.split(':').map(x=>parseInt(x||'0',16));
-  return first>=0x2000&&first<=0x3fff && first!==0x2002 && first!==0x3fff &&
-    !(first===0x2001&&(second<0x200||second===0xdb8));
-}
 export function makeAlert({ip,username,type,severity},id,ts){
   if(!validIP(ip))throw Error('Enter a valid IPv4 or IPv6 address.');
   if(!username||username.length>80)throw Error('Enter a username of 1–80 characters.');
@@ -34,8 +19,9 @@ export async function deliver(url,payload,fetcher=fetch){
   const checked=safeWebhook(url);
   const body=new URLSearchParams();
   for(const [key,value] of Object.entries(payload)){
-    if(key!=='live_lookup'||(value===true&&eligibleForLookup(String(payload.ip))))body.set(key,String(value));
+    if(key!=='live_lookup')body.set(key,String(value));
   }
+  body.set('live_lookup','true'); // Tines validates public IPs before external lookup.
   return await fetcher(checked,{method:'POST',mode:'cors',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store',body,signal:AbortSignal.timeout(12000)});
 }
 if(typeof document!=='undefined'){
@@ -49,10 +35,6 @@ if(typeof document!=='undefined'){
   async function sendAlert(){
     if(busy)return;
     let u,v;try{u=safeWebhook(el('hook').value);v=payload()}catch(e){say(e.message,'error');return}
-    if(eligibleForLookup(v.ip)){
-      if(!window.confirm('Send '+v.ip+' to VirusTotal for a reputation report? Tines checks its cache first and sends only the IP on a cache miss.'))return;
-      v.live_lookup=true;
-    }
     busy=true;send.disabled=true;say('Sending test alert…');
     try{await deliver(u,v);}
     catch{/* A browser response error does not establish whether Tines received the alert. */}
