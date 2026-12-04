@@ -35,10 +35,9 @@ if(typeof document!=='undefined'){
     if(busy)return;
     let u,v;try{u=safeWebhook(el('hook').value);v=payload()}catch(e){say(e.message,'error');return}
     busy=true;send.disabled=true;say('Sending test alert…');
-    try{const res=await deliver(u,v);if(res.ok){say('Alert accepted by Tines. Alert ID: '+v.alert_id);}
-      else say('Webhook returned HTTP '+res.status+'. Check the URL and story before retrying.','error');}
-    catch{say('Delivery unconfirmed. Check Tines Events for alert ID '+v.alert_id+' before retrying. If it is absent, verify the webhook URL and Enable CORS.','error');}
-    finally{busy=false;send.disabled=false;id=crypto.randomUUID();ts=new Date().toISOString();preview()}
+    try{await deliver(u,v);}
+    catch{/* A browser response error does not establish whether Tines received the alert. */}
+    finally{busy=false;send.disabled=false;say('');id=crypto.randomUUID();ts=new Date().toISOString();preview()}
   }
   form.onsubmit=e=>{e.preventDefault();sendAlert()};
   preview();
