@@ -19,6 +19,14 @@ export async function deliver(url,payload,fetcher=fetch){
   const checked=safeWebhook(url);
   return await fetcher(checked,{method:'POST',mode:'cors',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(12000)});
 }
+export async function deliverForm(url,payload,fetcher=fetch){
+  const checked=safeWebhook(url);
+  const body=new URLSearchParams();
+  for(const [key,value] of Object.entries(payload)){
+    if(key!=='live_lookup')body.set(key,String(value));
+  }
+  return await fetcher(checked,{method:'POST',mode:'cors',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store',body,signal:AbortSignal.timeout(12000)});
+}
 if(typeof document!=='undefined'){
   const el=id=>document.getElementById(id), form=el('form'), send=el('send'), result=el('result');
   let busy=false, id=crypto.randomUUID(), ts=new Date().toISOString();
@@ -29,14 +37,16 @@ if(typeof document!=='undefined'){
   el('reveal').onclick=()=>{const show=el('hook').type==='password';el('hook').type=show?'text':'password';el('reveal').textContent=show?'Hide':'Show';el('reveal').setAttribute('aria-pressed',String(show))};
   el('reset').onclick=()=>{if(busy)return;form.reset();el('hook').type='password';el('reveal').textContent='Show';el('reveal').setAttribute('aria-pressed','false');id=crypto.randomUUID();ts=new Date().toISOString();say('');preview()};
   el('copy').onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify(payload(),null,2));say('Payload copied without the webhook URL.')}catch(e){say('Could not copy. Check the preview.','error')}};
-  form.onsubmit=async e=>{
-    e.preventDefault();if(busy)return;
+  async function sendAlert(mode){
+    if(busy)return;
     let u,v;try{u=safeWebhook(el('hook').value);v=payload()}catch(e){say(e.message,'error');return}
-    busy=true;send.disabled=true;say('Sending one test alert…');
-    try{const res=await deliver(u,v);if(res.ok){say('Webhook accepted the alert (HTTP '+res.status+'). Check Events to verify the story ran.');}
+    busy=true;send.disabled=true;el('form-test').disabled=true;say(mode==='form'?'Sending one dry run (no live lookup)…':'Sending one test alert…');
+    try{const res=await (mode==='form'?deliverForm(u,v):deliver(u,v));if(res.ok){say('Webhook accepted the alert (HTTP '+res.status+'). Check Events to verify the story ran.');}
       else say('Webhook returned HTTP '+res.status+'. Check the URL and story before retrying.','error');}
-    catch{say('Could not confirm delivery. Check the webhook’s Events and its CORS settings before retrying.','error');}
-    finally{busy=false;send.disabled=false;id=crypto.randomUUID();ts=new Date().toISOString();preview()}
-  };
+    catch{say('Delivery unconfirmed. Check Tines Events for alert ID '+v.alert_id+' before retrying. If it is absent, verify the webhook URL and Enable CORS.','error');}
+    finally{busy=false;send.disabled=false;el('form-test').disabled=false;id=crypto.randomUUID();ts=new Date().toISOString();preview()}
+  }
+  form.onsubmit=e=>{e.preventDefault();sendAlert('json')};
+  el('form-test').onclick=()=>sendAlert('form');
   preview();
 }
