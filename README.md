@@ -7,3 +7,4 @@ A static SIEM simulator for sending test alerts to a Tines webhook you control. 
 3. Send and confirm the received event in Tines. If the browser cannot confirm delivery, check Events before retrying. A Personal story may require the storyboard to stay open for test webhooks.
  
 Vercel can serve the source as a no-framework static project with no build or install command and root directory output. Run smoke tests with node test.mjs.
+-tines;
